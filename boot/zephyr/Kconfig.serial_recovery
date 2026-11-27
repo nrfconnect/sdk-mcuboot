@@ -208,12 +208,28 @@ config NRF_BOOT_SERIAL_BOOT_REQ
 
 endmenu
 
+if MCUBOOT_MCUBOOT_IMAGE_NUMBER != -1
+
+config NCS_BOOT_SERIAL_SECONDARY_MCUBOOT_IMAGE_UPDATE
+	bool "Secondary stage bootloader can be updated via boot serial"
+	depends on BOARD_NRF54LM20DONGLE_NRF54LM20B_CPUAPP
+	default y if BOARD_NRF54LM20DONGLE_NRF54LM20B_CPUAPP
+	help
+	  Secondary stage bootloader will presents itself as image 1.
+	  Allows to update S0/S1 via serial recovery.
+
+endif
+
 config BOOT_SERIAL_IMG_GRP_HASH
 	bool "Image list hash support"
 	default y
 	help
 	  If y, image list responses will include the image hash (adds ~100
 	  bytes of flash).
+
+# Secondary MCUboot update does not support setting states nor
+# listing info.
+if !NCS_BOOT_SERIAL_SECONDARY_MCUBOOT_IMAGE_UPDATE
 
 config BOOT_SERIAL_IMG_GRP_IMAGE_STATE
 	bool "Image state support"
@@ -229,6 +245,8 @@ config BOOT_SERIAL_IMG_GRP_SLOT_INFO
 	help
 	  If y, will include the slot info command which lists what available
 	  slots there are in the system.
+
+endif # NCS_BOOT_SERIAL_SECONDARY_MCUBOOT_IMAGE_UPDATE
 
 if BOOT_SERIAL_CDC_ACM && USB_DEVICE_STACK_NEXT
 

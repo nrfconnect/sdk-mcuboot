@@ -332,7 +332,8 @@ boot_write_enc_keys(const struct flash_area *fap, const struct boot_status *bs)
 
 uint32_t bootutil_max_image_size(struct boot_loader_state *state, const struct flash_area *fap)
 {
-#if defined(CONFIG_MCUBOOT_MCUBOOT_IMAGE_NUMBER) && CONFIG_MCUBOOT_MCUBOOT_IMAGE_NUMBER != -1
+#if defined(CONFIG_MCUBOOT_MCUBOOT_IMAGE_NUMBER) && CONFIG_MCUBOOT_MCUBOOT_IMAGE_NUMBER != -1 && \
+    !defined(CONFIG_NCS_BOOT_SERIAL_SECONDARY_MCUBOOT_IMAGE_UPDATE)
     if (BOOT_CURR_IMG(state) == CONFIG_MCUBOOT_MCUBOOT_IMAGE_NUMBER) {
         /* NSIB is a direct upgrade without any status or trailer, get the full size of the
          * primary slot.
