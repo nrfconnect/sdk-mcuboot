@@ -77,6 +77,16 @@
 
 BOOT_LOG_MODULE_DECLARE(mcuboot);
 
+#if defined(CONFIG_NCS_BOOT_SERIAL_SECONDARY_MCUBOOT_IMAGE_UPDATE)
+#if defined(SECOND_STAGE_MCUBOOT_RUNNING_FROM_S0)
+#define ACTIVE_MCUBOOT_BOOT_SLOT 0
+#elif defined(SECOND_STAGE_MCUBOOT_RUNNING_FROM_S1)
+#define ACTIVE_MCUBOOT_BOOT_SLOT 1
+#else
+#error Unexpected combination of configuration options.
+#endif
+#endif
+
 #if !(defined(MCUBOOT_SINGLE_APPLICATION_SLOT) || \
     defined(MCUBOOT_FIRMWARE_LOADER) ||           \
     defined(MCUBOOT_SINGLE_APPLICATION_SLOT_RAM_LOAD))
@@ -452,6 +462,18 @@ bs_list(struct boot_loader_state *state, char *buf, int len)
             }
 #endif
 
+#ifdef CONFIG_NCS_BOOT_SERIAL_SECONDARY_MCUBOOT_IMAGE_UPDATE
+            /* This is always active when MCUboot seves as second stage bootloader
+             * while the MCUBOOT_SERIAL_IMG_GRP_IMAGE_STATE will not be available.
+             * Report active only for the MCUboot slots, application slot is always
+             * active.
+             */
+            if (image_index == 1 && slot == ACTIVE_MCUBOOT_BOOT_SLOT) {
+                zcbor_tstr_put_lit_cast(cbor_state, "active");
+                zcbor_bool_put(cbor_state, true);
+            }
+#endif
+
             zcbor_tstr_put_lit_cast(cbor_state, "slot");
             zcbor_uint32_put(cbor_state, slot);
 
@@ -671,6 +693,7 @@ bs_list_set(uint8_t op, char *buf, int len)
 
     area_opened = true;
 
+#if !defined(CONFIG_NCS_BOOT_SERIAL_SECONDARY_MCUBOOT_IMAGE_UPDATE)
 #if !defined(MCUBOOT_DIRECT_XIP) && !defined(MCUBOOT_RAM_LOAD)
     IMAGES_ITER(BOOT_CURR_IMG(state)) {
         rc = boot_read_sectors(state, NULL);
@@ -680,6 +703,7 @@ bs_list_set(uint8_t op, char *buf, int len)
             goto out;
         }
     }
+#endif
 #endif
 
     if (op == NMGR_OP_READ) {
@@ -973,10 +997,23 @@ bs_upload(char *buf, int len)
         }
     }
 
+#if !defined(CONFIG_NCS_BOOT_SERIAL_SECONDARY_MCUBOOT_IMAGE_UPDATE)
 #if !defined(MCUBOOT_SERIAL_DIRECT_IMAGE_UPLOAD)
     rc = flash_area_open(flash_area_id_from_multi_image_slot(img_num, 0), &fap);
 #else
     rc = flash_area_open(flash_area_id_from_direct_image(img_num), &fap);
+#endif
+#else
+    /* In this mode we only serve slot 0 of image 0 as application and inactive
+     * MCUboot slot within image 1.
+     */
+    if (img_num == 0) {
+        rc = flash_area_open(flash_area_id_from_multi_image_slot(0, 0), &fap);
+    } else if (img_num == 1) {
+        rc = flash_area_open(SECOND_STAGE_INACTIVE_MCUBOOT_ID, &fap);
+    } else {
+        rc = MGMT_ERR_EINVAL;
+    }
 #endif
     if (rc) {
         rc = MGMT_ERR_EINVAL;
