@@ -16,6 +16,10 @@
 
 #include "mcuboot_config/mcuboot_config.h"
 
+#if defined(CONFIG_NCS_MCUBOOT_LOAD_PERIPHCONF)
+#include <load_ironside_se_conf.h>
+#endif
+
 BOOT_LOG_MODULE_DECLARE(mcuboot);
 
 /* Variables passed outside of unit via pointers. */
@@ -222,6 +226,16 @@ boot_go(struct boot_rsp *rsp)
 #else
     fih_rc = FIH_SUCCESS;
 #endif /* MCUBOOT_VALIDATE_PRIMARY_SLOT */
+
+#if defined(CONFIG_NCS_MCUBOOT_LOAD_PERIPHCONF)
+    /* Queue the PERIPHCONF of the image that is going to be booted. */
+    rc = nrf_add_custom_tlv_data_from_area(BOOT_IMG_AREA(&state, BOOT_SLOT_PRIMARY), &_hdr);
+    if (rc != 0) {
+        BOOT_LOG_ERR("Failed to add PERIPHCONF: %d", rc);
+        fih_rc = FIH_FAILURE;
+        goto out;
+    }
+#endif
 
 #ifdef MCUBOOT_MEASURED_BOOT
     rc = boot_save_boot_status(0, &_hdr, BOOT_IMG_AREA(&state, BOOT_SLOT_PRIMARY));

@@ -28,6 +28,12 @@ int nrf_validate_custom_tlv_data(const struct image_header *hdr, const struct fl
  */
 int nrf_add_custom_tlv_data(struct boot_loader_state *state, int slot);
 
+/* Same as nrf_add_custom_tlv_data(), for the image located at the start of the flash area.
+ * Used by loaders that do not populate the per-slot boot loader state.
+ */
+int nrf_add_custom_tlv_data_from_area(const struct flash_area *fap,
+				      const struct image_header *hdr);
+
 /* Configure peripherals using parameters loaded from PERIPHCONF TLVs. */
 int nrf_load_periphconf(void);
 
