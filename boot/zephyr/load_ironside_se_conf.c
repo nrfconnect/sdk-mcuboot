@@ -143,24 +143,16 @@ int nrf_validate_custom_tlv_data(const struct image_header *hdr, const struct fl
 	return validate_or_add(hdr, fap, slot_off, tlv_type, tlv_off, tlv_len, false);
 }
 
-int nrf_add_custom_tlv_data(struct boot_loader_state *state, int slot)
+/* Find the PERIPHCONF TLV of the image in @p fap and add its blobs to the load list.
+ * @p it must be zero initialized, apart from any start offset used by the swap strategy.
+ */
+static int add_custom_tlv_data(struct image_tlv_iter *it, const struct image_header *hdr,
+			       const struct flash_area *fap, uint32_t slot_off)
 {
-	const struct flash_area *fap = NULL;
-	const struct image_header *hdr;
-	struct image_tlv_iter it;
-	uint32_t slot_off;
+	size_t num_before;
 	uint32_t off;
 	uint16_t len;
 	int rc;
-
-	if (state == NULL) {
-		return BOOT_EBADARGS;
-	}
-
-	hdr = boot_img_hdr(state, slot);
-	if (hdr == NULL) {
-		return BOOT_EBADARGS;
-	}
 
 	/* The PERIPHCONF TLV is in the protected part of the TLV area. */
 	if (hdr->ih_protect_tlv_size == 0) {
@@ -168,16 +160,7 @@ int nrf_add_custom_tlv_data(struct boot_loader_state *state, int slot)
 		return 0;
 	}
 
-	fap = BOOT_IMG_AREA(state, slot);
-	assert(fap != NULL);
-
-	slot_off = boot_img_slot_off(state, slot);
-
-#if defined(MCUBOOT_SWAP_USING_OFFSET)
-	it.start_off = boot_get_state_secondary_offset(state, fap);
-#endif
-
-	rc = bootutil_tlv_iter_begin(&it, hdr, fap, PERIPHCONF_TLV_ID, true);
+	rc = bootutil_tlv_iter_begin(it, hdr, fap, PERIPHCONF_TLV_ID, true);
 	if (rc) {
 		return rc;
 	}
@@ -185,7 +168,7 @@ int nrf_add_custom_tlv_data(struct boot_loader_state *state, int slot)
 	/* Traverse through the protected TLV area to find
 	 * the PERIPHCONF TLV.
 	 */
-	rc = bootutil_tlv_iter_next(&it, &off, &len, NULL);
+	rc = bootutil_tlv_iter_next(it, &off, &len, NULL);
 	switch (rc) {
 	case 0:
 		/* TLV found; continue parsing it below. */
@@ -198,7 +181,58 @@ int nrf_add_custom_tlv_data(struct boot_loader_state *state, int slot)
 		return rc;
 	}
 
-	return validate_or_add(hdr, fap, slot_off, PERIPHCONF_TLV_ID, off, len, true);
+	num_before = num_periphconfs;
+
+	rc = validate_or_add(hdr, fap, slot_off, PERIPHCONF_TLV_ID, off, len, true);
+	if (rc != 0) {
+		/* Drop the blobs already added from this image, so that a rejected
+		 * image does not leave a partial configuration behind for the next
+		 * image that is tried (e.g. the other slot of the firmware loader).
+		 */
+		num_periphconfs = num_before;
+	}
+
+	return rc;
+}
+
+int nrf_add_custom_tlv_data(struct boot_loader_state *state, int slot)
+{
+	const struct flash_area *fap = NULL;
+	const struct image_header *hdr;
+	struct image_tlv_iter it = {0};
+
+	if (state == NULL) {
+		return BOOT_EBADARGS;
+	}
+
+	hdr = boot_img_hdr(state, slot);
+	if (hdr == NULL) {
+		return BOOT_EBADARGS;
+	}
+
+	fap = BOOT_IMG_AREA(state, slot);
+	assert(fap != NULL);
+
+#if defined(MCUBOOT_SWAP_USING_OFFSET)
+	it.start_off = boot_get_state_secondary_offset(state, fap);
+#endif
+
+	return add_custom_tlv_data(&it, hdr, fap, boot_img_slot_off(state, slot));
+}
+
+int nrf_add_custom_tlv_data_from_area(const struct flash_area *fap,
+				      const struct image_header *hdr)
+{
+	struct image_tlv_iter it = {0};
+
+	if (fap == NULL || hdr == NULL) {
+		return BOOT_EBADARGS;
+	}
+
+	/* Used by the loaders that do not keep a boot_loader_state with populated slots
+	 * (single slot and firmware loader). The image starts at the beginning of the area.
+	 */
+	return add_custom_tlv_data(&it, hdr, fap, flash_area_get_off(fap));
 }
 
 /* @warning Do not touch any peripherals apart from BELLBOARD in this function (incl. logging).
