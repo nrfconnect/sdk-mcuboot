@@ -24,6 +24,9 @@
 #if defined(CONFIG_NCS_MCUBOOT_FIRMWARE_LOADER_PROTECTION)
 #include <fprotect.h>
 #endif
+#if defined(CONFIG_NCS_MCUBOOT_LOAD_PERIPHCONF)
+#include <load_ironside_se_conf.h>
+#endif
 
 BOOT_LOG_MODULE_DECLARE(mcuboot);
 
@@ -193,6 +196,16 @@ static fih_ret validate_image_slot(int slot, struct boot_rsp *rsp, bool *is_inst
 #else
     fih_rc = FIH_SUCCESS;
 #endif /* MCUBOOT_VALIDATE_PRIMARY_SLOT */
+
+#if defined(CONFIG_NCS_MCUBOOT_LOAD_PERIPHCONF)
+    /* Queue the PERIPHCONF of the image that is going to be booted. */
+    rc = nrf_add_custom_tlv_data_from_area(_fa_p, &_hdr);
+    if (rc != 0) {
+        BOOT_LOG_ERR("Failed to add PERIPHCONF of slot %d: %d", slot, rc);
+        fih_rc = FIH_FAILURE;
+        goto other;
+    }
+#endif
 
     rsp->br_flash_dev_id = flash_area_get_device_id(_fa_p);
     rsp->br_image_off = flash_area_get_off(_fa_p);
