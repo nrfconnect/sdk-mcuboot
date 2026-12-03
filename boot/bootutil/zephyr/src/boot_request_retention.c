@@ -12,10 +12,27 @@ static const struct device *bootloader_request_dev =
 
 int boot_request_mem_init(void)
 {
+	int rc;
+
 	if (!device_is_ready(bootloader_request_dev)) {
 		return -EIO;
 	}
- 
+
+	rc = retention_is_valid(bootloader_request_dev);
+	if (rc == -ENOTSUP) {
+		/* Nothing to validate against, keep the area as is. */
+		return 0;
+	}
+
+	if (rc < 0) {
+		return rc;
+	}
+
+	if (rc == 0) {
+		/* SRAM content after power-on is not a boot request. */
+		return retention_clear(bootloader_request_dev);
+	}
+
 	return 0;
 }
 
