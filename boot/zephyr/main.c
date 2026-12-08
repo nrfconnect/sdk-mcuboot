@@ -63,6 +63,24 @@
 #include <nrf_lcs/nrf_lcs.h>
 #endif
 
+#if defined(CONFIG_BL_MPC_MCUBOOT)
+#include <bootloader/bl_mpc_mcuboot.h>
+#if defined(CONFIG_BOOT_GO_HOOKS)
+/* boot_go_hook() can boot an image without filling the loader state, so the
+ * booted slot would not be known.
+ */
+#error "CONFIG_BL_MPC_MCUBOOT is not supported with CONFIG_BOOT_GO_HOOKS"
+#endif
+#if !defined(MCUBOOT_SINGLE_APPLICATION_SLOT) && \
+    (defined(MCUBOOT_DIRECT_XIP) || defined(MCUBOOT_RAM_LOAD))
+/* The active slot is only available in the loader state, which is private to
+ * bootutil.
+ */
+#define BL_MPC_ACTIVE_SLOT_FROM_LOADER_STATE
+#include <../../bootutil/src/bootutil_priv.h>
+#endif
+#endif
+
 #if defined(CONFIG_MCUBOOT_UUID_VID) || defined(CONFIG_MCUBOOT_UUID_CID)
 #include "bootutil/mcuboot_uuid.h"
 #endif /* CONFIG_MCUBOOT_UUID_VID || CONFIG_MCUBOOT_UUID_CID */
@@ -982,6 +1000,31 @@ int main(void)
     BOOT_LOG_INF("Jumping to the image slot");
 #else
     BOOT_LOG_INF("Jumping to the first image slot");
+#endif
+
+#if defined(CONFIG_BL_MPC_MCUBOOT)
+    {
+        enum boot_slot active_slots[BOOT_IMAGE_NUMBER];
+
+        for (int i = 0; i < BOOT_IMAGE_NUMBER; i++) {
+#if defined(BL_MPC_ACTIVE_SLOT_FROM_LOADER_STATE)
+            active_slots[i] =
+                boot_get_loader_state()->slot_usage[i].active_slot;
+#else
+            active_slots[i] = BOOT_SLOT_PRIMARY;
+#endif
+        }
+
+        /* Lock the MPC00 regions of the slots, storage, FICR, UICR and SICR.
+         * Must not hand off on failure.
+         */
+        rc = bl_mpc_mcuboot_protect(active_slots, ARRAY_SIZE(active_slots));
+        fih_rc = fih_ret_encode_zero_equality(rc);
+        if (FIH_NOT_EQ(fih_rc, FIH_SUCCESS)) {
+            BOOT_LOG_ERR("MPC protection failed (err: %d)", rc);
+            FIH_PANIC;
+        }
+    }
 #endif
 
     mcuboot_status_change(MCUBOOT_STATUS_BOOTABLE_IMAGE_FOUND);
