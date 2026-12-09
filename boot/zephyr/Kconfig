@@ -1748,6 +1748,7 @@ configdefault PSA_CRYPTO
 	default y if (SOC_NRF54H20 || SOC_NRF9251) && BOOT_SIGNATURE_TYPE_ED25519
 	default y if BOOT_SIGNATURE_TYPE_ECDSA_P256 && BOOT_ENCRYPT_IMAGE && \
 		HAS_HW_NRF_CC310 && !SECURE_BOOT
+	default y if BOOT_SIGNATURE_TYPE_RSA
 
 source "$(ZEPHYR_NRF_MODULE_DIR)/modules/mcuboot/boot/zephyr/Kconfig"
 
