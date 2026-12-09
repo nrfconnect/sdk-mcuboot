@@ -630,6 +630,22 @@ config NCS_MCUBOOT_DISABLE_SELF_RWX_SKIP_SIZE
 	  ROM_START_OFFSET for application build for MCUboot, and it is not available
 	  in bootloader builds.
 
+config NCS_MCUBOOT_MPC_LOCK_UICR
+	bool "Make UICR read-only with MPC00 before jumping to application [EXPERIMENTAL]"
+	depends on SOC_NRF54L05_CPUAPP || SOC_NRF54L10_CPUAPP || SOC_NRF54L15_CPUAPP || \
+		SOC_NRF54LM20A_CPUAPP || SOC_NRF54LM20B_CPUAPP || \
+		SOC_NRF54LV10A_CPUAPP || SOC_NRF54LC10A_CPUAPP
+	depends on !BASE_BOARD_IS_NON_SECURE
+	select EXPERIMENTAL
+	help
+	  Before jumping to the application, MCUboot configures MPC00 override 0
+	  as read-only and secure for UICR, and locks all other
+	  software-configurable overrides as disabled. The configuration stays
+	  locked until the next reset, so the application cannot write UICR,
+	  including the OTP area.
+	  Not compatible with TF-M, which needs the MPC00 overrides to configure
+	  the non-secure regions.
+
 config MCUBOOT_INFINITE_LOOP_AFTER_RAM_CLEANUP
 	bool "Infinite loop after RAM cleanup"
 	depends on MCUBOOT_CLEANUP_RAM
