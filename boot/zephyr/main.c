@@ -224,6 +224,78 @@ BUILD_ASSERT(PROTECTED_REGION_SIZE <= MAX_PROTECTED_REGION_SIZE,
 
 #endif /* CONFIG_NCS_MCUBOOT_DISABLE_SELF_RWX */
 
+#if defined(CONFIG_NCS_MCUBOOT_MPC_LOCK_UICR)
+
+#include <hal/nrf_mpc.h>
+
+#define UICR_START DT_REG_ADDR(DT_NODELABEL(uicr))
+#define UICR_END   (UICR_START + DT_REG_SIZE(DT_NODELABEL(uicr)))
+
+/* General-purpose overrides, then the access-blocking ones. The rest are reserved. */
+#if defined(CONFIG_SOC_NRF54L15_CPUAPP) || defined(CONFIG_SOC_NRF54L10_CPUAPP) ||                  \
+    defined(CONFIG_SOC_NRF54L05_CPUAPP)
+#define MPC_OVERRIDE_GENERAL_COUNT  5
+#define MPC_OVERRIDE_BLOCKING_COUNT 1
+#elif defined(CONFIG_SOC_NRF54LM20A_CPUAPP) || defined(CONFIG_SOC_NRF54LM20B_CPUAPP) ||            \
+    defined(CONFIG_SOC_NRF54LV10A_CPUAPP) || defined(CONFIG_SOC_NRF54LC10A_CPUAPP)
+#define MPC_OVERRIDE_GENERAL_COUNT  7
+#define MPC_OVERRIDE_BLOCKING_COUNT 2
+#else
+#error "Unsupported MPC00 override layout"
+#endif
+
+#define MPC_OVERRIDE_CONFIGURABLE_COUNT (MPC_OVERRIDE_GENERAL_COUNT + MPC_OVERRIDE_BLOCKING_COUNT)
+
+#define MPC_PERM_ALL  (NRF_MPC_PERM_READ_MASK | NRF_MPC_PERM_WRITE_MASK |                         \
+                       NRF_MPC_PERM_EXECUTE_MASK | NRF_MPC_PERM_SECURE_MASK)
+#define MPC_PERM_UICR (NRF_MPC_PERM_READ_MASK | NRF_MPC_PERM_SECURE_MASK)
+
+BUILD_ASSERT((UICR_START % MPC00_OVERRIDE_GRAN) == 0 && (UICR_END % MPC00_OVERRIDE_GRAN) == 0,
+             "UICR is not aligned to the MPC override granularity");
+
+static int mpc_lock_uicr(void)
+{
+    const nrf_mpc_override_config_t uicr_config = { .lock = true, .enable = true };
+    const nrf_mpc_override_config_t unused_config = { .lock = true };
+    nrf_mpc_override_config_t config;
+
+    nrf_mpc_override_startaddr_set(NRF_MPC00, 0, UICR_START);
+    nrf_mpc_override_endaddr_set(NRF_MPC00, 0, UICR_END);
+    nrf_mpc_override_perm_set(NRF_MPC00, 0, MPC_PERM_UICR);
+    nrf_mpc_override_permmask_set(NRF_MPC00, 0, MPC_PERM_ALL);
+    nrf_mpc_override_config_set(NRF_MPC00, 0, &uicr_config);
+
+    /* Overlapping overrides OR their permissions, so an unlocked one could re-enable writes. */
+    for (uint8_t i = 1; i < MPC_OVERRIDE_CONFIGURABLE_COUNT; i++) {
+        nrf_mpc_override_config_set(NRF_MPC00, i, &unused_config);
+    }
+
+    __DSB();
+    __ISB();
+
+    /* Writes to locked overrides are ignored, so the result is read back. */
+    config = nrf_mpc_override_config_get(NRF_MPC00, 0);
+    if (!config.lock || !config.enable ||
+        nrf_mpc_override_startaddr_get(NRF_MPC00, 0) != UICR_START ||
+        nrf_mpc_override_endaddr_get(NRF_MPC00, 0) != UICR_END ||
+        (nrf_mpc_override_perm_get(NRF_MPC00, 0) & MPC_PERM_ALL) != MPC_PERM_UICR ||
+        (nrf_mpc_override_permmask_get(NRF_MPC00, 0) & MPC_PERM_ALL) != MPC_PERM_ALL) {
+        return -EIO;
+    }
+
+    for (uint8_t i = 1; i < MPC_OVERRIDE_CONFIGURABLE_COUNT; i++) {
+        config = nrf_mpc_override_config_get(NRF_MPC00, i);
+
+        /* Access-blocking overrides may be preset locked enabled, which only removes access. */
+        if (!config.lock || (config.enable && i < MPC_OVERRIDE_GENERAL_COUNT)) {
+            return -EIO;
+        }
+    }
+
+    return 0;
+}
+#endif /* CONFIG_NCS_MCUBOOT_MPC_LOCK_UICR */
+
 BOOT_LOG_MODULE_REGISTER(mcuboot);
 
 void os_heap_init(void);
@@ -963,6 +1035,15 @@ int main(void)
     BOOT_LOG_INF("Jumping to the image slot");
 #else
     BOOT_LOG_INF("Jumping to the first image slot");
+#endif
+
+#if defined(CONFIG_NCS_MCUBOOT_MPC_LOCK_UICR)
+    rc = mpc_lock_uicr();
+    fih_rc = fih_ret_encode_zero_equality(rc);
+    if (FIH_NOT_EQ(fih_rc, FIH_SUCCESS)) {
+        BOOT_LOG_ERR("UICR MPC lock failed (err: %d)", rc);
+        FIH_PANIC;
+    }
 #endif
 
     mcuboot_status_change(MCUBOOT_STATUS_BOOTABLE_IMAGE_FOUND);
