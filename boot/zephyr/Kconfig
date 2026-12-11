@@ -1200,6 +1200,13 @@ config MCUBOOT_INDICATION_LED
 	  mcuboot-led0 alias must be set in the device's .dts
 	  definitions for this to work.
 
+config MCUBOOT_INDICATION_LED_BLINKI
+	bool "Blink MCUboot DFU LED indication"
+	depends on MCUBOOT_INDICATION_LED
+	help
+	  When enabled, starts a kernel timer that toggles the
+	  indication LED instead of ON all the time.
+
 rsource "Kconfig.firmware_loader"
 
 config BOOT_INTR_VEC_RELOC
