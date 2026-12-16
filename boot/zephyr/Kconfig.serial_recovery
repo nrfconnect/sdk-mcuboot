@@ -118,6 +118,13 @@ config BOOT_MGMT_ECHO
 	help
 	  if enabled, support for the mcumgr echo command is being added.
 
+config BOOT_MGMT_ERASE
+	bool
+	depends on NCS_BOOT_SERIAL_SECONDARY_MCUBOOT_IMAGE_UPDATE
+	default y if BOARD_NRF54LM20DONGLE_NRF54LM20B_CPUAPP
+	help
+	  MCUmgr image erase command support.
+
 menuconfig ENABLE_MGMT_PERUSER
 	bool "Enable system specific mcumgr commands"
 	help
