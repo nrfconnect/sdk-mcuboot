@@ -1339,6 +1339,30 @@ bs_reset(char *buf, int len)
     }
 }
 
+#ifdef MCUBOOT_SERIAL_IMG_ERASE
+/* Only erase of primary slot of image 0 is supported. */
+void static bs_erase()
+{
+    const struct flash_area *fap;
+    int rc = flash_area_open(flash_area_id_from_multi_image_slot(0, BOOT_SLOT_PRIMARY), &fap);
+
+    if (rc == 0) {
+        const size_t area_size = flash_area_get_size(fap);
+
+        /* Forward erase entire slot */
+        rc = boot_scramble_region(fap, 0, area_size, false);
+        if (rc != 0) {
+            rc = MGMT_ERR_EUNKNOWN;
+        }
+        flash_area_close(fap);
+    } else {
+        rc = MGMT_ERR_EUNKNOWN;
+    }
+
+    bs_rc_rsp(rc);
+}
+#endif
+
 /*
  * Parse incoming line of input from console.
  * Expect newtmgr protocol with serial transport.
@@ -1373,6 +1397,15 @@ boot_serial_input(char *buf, int len)
         case IMGMGR_NMGR_ID_UPLOAD:
             bs_upload(buf, len);
             break;
+#ifdef MCUBOOT_SERIAL_IMG_ERASE
+        case IMGMGR_NMGR_ID_ERASE:
+            if (hdr->nh_op == NMGR_OP_WRITE) {
+                bs_erase();
+            } else {
+                bs_rc_rsp(MGMT_ERR_ENOTSUP);
+            }
+            break;
+#endif
 #ifdef MCUBOOT_SERIAL_IMG_GRP_SLOT_INFO
         case IMGMGR_NMGR_ID_SLOT_INFO:
             bs_slot_info(hdr->nh_op, buf, len);
