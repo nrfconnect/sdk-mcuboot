@@ -77,6 +77,7 @@ if(CONFIG_NCS_BM)
   zephyr_library_sources(io_bm.c)
 else()
   zephyr_library_sources(io.c)
+  zephyr_library_sources_ifdef(CONFIG_MCUBOOT_INDICATION_LED_BLINKI io_led_thread.c)
 endif()
 
 if(DEFINED CONFIG_ENABLE_MGMT_PERUSER)
