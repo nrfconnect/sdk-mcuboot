@@ -30,6 +30,10 @@
 #include "target.h"
 #include "bootutil/bootutil_log.h"
 
+#if defined(CONFIG_MCUBOOT_INDICATION_LED_BLINKI)
+#include "io/io_led_thread.h"
+#endif
+
 #if defined(CONFIG_BOOT_SERIAL_PIN_RESET) || defined(CONFIG_BOOT_FIRMWARE_LOADER_PIN_RESET)
 #include <zephyr/drivers/hwinfo.h>
 #endif
@@ -69,17 +73,22 @@
 #define LED0_NODE DT_ALIAS(mcuboot_led0)
 #endif
 
+#if !defined(CONFIG_MCUBOOT_INDICATION_LED_BLINKI)
 #if DT_NODE_HAS_STATUS(LED0_NODE, okay) && DT_NODE_HAS_PROP(LED0_NODE, gpios)
 static const struct gpio_dt_spec led0 = GPIO_DT_SPEC_GET(LED0_NODE, gpios);
 #else
 /* A build error here means your board isn't set up to drive an LED. */
 #error "Unsupported board: led0 devicetree alias is not defined"
 #endif
+#endif
 
 BOOT_LOG_MODULE_DECLARE(mcuboot);
 
 void io_led_init(void)
 {
+#if defined(CONFIG_MCUBOOT_INDICATION_LED_BLINKI)
+    /* GPIO is configured when the blink thread starts. */
+#else
     if (!device_is_ready(led0.port)) {
         BOOT_LOG_ERR("Didn't find LED device referred by the LED0_NODE\n");
         return;
@@ -87,11 +96,20 @@ void io_led_init(void)
 
     gpio_pin_configure_dt(&led0, GPIO_OUTPUT);
     gpio_pin_set_dt(&led0, 0);
+#endif
 }
 
 void io_led_set(int value)
 {
+#if defined(CONFIG_MCUBOOT_INDICATION_LED_BLINKI)
+    if (value) {
+        io_led_blink_thread_start();
+    } else {
+        io_led_blink_thread_stop();
+    }
+#else
     gpio_pin_set_dt(&led0, value);
+#endif
 }
 #endif /* CONFIG_MCUBOOT_INDICATION_LED */
 
