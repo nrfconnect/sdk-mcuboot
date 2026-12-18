@@ -114,7 +114,7 @@ static int boot_request_commit(const struct device *fdev, size_t offset)
  */
 static int boot_request_clear(const struct device *fdev, size_t offset)
 {
-	if (flash_erase(fdev, offset, sizeof(boot_request_area_t)) != 0) {
+	if (flash_flatten(fdev, offset, sizeof(boot_request_area_t)) != 0) {
 		return -EIO;
 	}
 
@@ -362,8 +362,8 @@ int boot_request_mem_selective_erase(size_t *nv_indexes, size_t nv_count)
 			return 0;
 		}
 
-		/* Erase the main area. */
-		if (flash_erase(MAIN_FLASH_DEV, MAIN_OFFSET, sizeof(boot_request_area_t)) != 0) {
+		/* Flatten the main area. */
+		if (flash_flatten(MAIN_FLASH_DEV, MAIN_OFFSET, sizeof(boot_request_area_t)) != 0) {
 			return -EIO;
 		}
 
