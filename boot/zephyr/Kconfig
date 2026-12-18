@@ -1520,6 +1520,7 @@ config BOOT_BANNER_STRING
 
 config MCUBOOT_USE_TLV_ALLOW_LIST
 	bool "Check unprotected TLVs against allow list"
+	default n if BOARD_NRF54LM20DONGLE_NRF54LM20B_CPUAPP
 	default y
 	help
 	  Every unprotected TLV will be checked against list of allowed TLVs,
