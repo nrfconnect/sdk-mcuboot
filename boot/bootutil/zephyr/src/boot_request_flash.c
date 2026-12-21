@@ -5,6 +5,7 @@
  */
 
 #include "boot_request_mem.h"
+#include <string.h>
 #include <zephyr/drivers/flash.h>
 #include <zephyr/storage/flash_map.h>
 #include <zephyr/sys/crc.h>
@@ -74,6 +75,39 @@ static bool boot_request_area_valid(const struct device *fdev, size_t offset)
 	return true;
 }
 
+static void boot_request_area_set_valid(boot_request_area_t *area)
+{
+	area->prefix = BOOT_REQUEST_PREFIX;
+	area->checksum = crc32_ieee_update(0, area->entries, BOOT_REQUEST_ENTRIES_SIZE);
+}
+
+static bool boot_request_flash_needs_erase(const struct device *fdev)
+{
+	const struct flash_parameters *params = flash_get_parameters(fdev);
+
+#if defined(CONFIG_FLASH_HAS_NO_EXPLICIT_ERASE) && defined(CONFIG_FLASH_HAS_EXPLICIT_ERASE)
+	return (flash_params_get_erase_cap(params) & FLASH_ERASE_C_EXPLICIT) != 0;
+#elif defined(CONFIG_FLASH_HAS_NO_EXPLICIT_ERASE)
+	ARG_UNUSED(params);
+
+	return false;
+#else
+	ARG_UNUSED(params);
+
+	return true;
+#endif
+}
+
+static int boot_request_area_store(const struct device *fdev, size_t offset,
+				   const boot_request_area_t *area)
+{
+	if (flash_write(fdev, offset, (const uint8_t *)area, sizeof(*area)) != 0) {
+		return -EROFS;
+	}
+
+	return 0;
+}
+
 /**
  * @brief Commit the boot request area by updating its checksum.
  *
@@ -103,18 +137,27 @@ static int boot_request_commit(const struct device *fdev, size_t offset)
 }
 
 /**
- * @brief Clear the boot request area by erasing it and committing the changes.
+ * @brief Clear the boot request area to a valid empty state.
  *
  * @param[in] fdev   Flash device.
  * @param[in] offset Offset of the boot request area in flash.
  *
  * @retval 0       if area is successfully cleared.
  * @retval -EIO    if unable to erase or read from the area.
- * @retval -EROFS  if unable to commit the changes.
+ * @retval -EROFS  if unable to write to the area.
  */
 static int boot_request_clear(const struct device *fdev, size_t offset)
 {
-	if (flash_flatten(fdev, offset, sizeof(boot_request_area_t)) != 0) {
+	boot_request_area_t area;
+
+	if (!boot_request_flash_needs_erase(fdev)) {
+		memset(&area, 0xFF, sizeof(area));
+		boot_request_area_set_valid(&area);
+
+		return boot_request_area_store(fdev, offset, &area);
+	}
+
+	if (flash_erase(fdev, offset, sizeof(boot_request_area_t)) != 0) {
 		return -EIO;
 	}
 
@@ -362,20 +405,17 @@ int boot_request_mem_selective_erase(size_t *nv_indexes, size_t nv_count)
 			return 0;
 		}
 
-		/* Flatten the main area. */
-		if (flash_flatten(MAIN_FLASH_DEV, MAIN_OFFSET, sizeof(boot_request_area_t)) != 0) {
-			return -EIO;
+		boot_request_area_set_valid(&new_area);
+
+		if (boot_request_flash_needs_erase(MAIN_FLASH_DEV)) {
+			if (flash_erase(MAIN_FLASH_DEV, MAIN_OFFSET,
+					sizeof(boot_request_area_t)) != 0) {
+				return -EIO;
+			}
 		}
 
-		/* Initialize the main area with prepared values. */
-		if (flash_write(MAIN_FLASH_DEV, MAIN_OFFSET, (uint8_t *)&new_area,
-		    sizeof(boot_request_area_t)) != 0) {
+		if (boot_request_area_store(MAIN_FLASH_DEV, MAIN_OFFSET, &new_area) != 0) {
 			return -EROFS;
-		};
-
-		/* Validate the main area by updating checksum. */
-		if (boot_request_commit(MAIN_FLASH_DEV, MAIN_OFFSET) != 0) {
-			return -EIO;
 		}
 
 		/* Sync backup with the main area. */
