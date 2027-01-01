@@ -31,8 +31,8 @@ BOOT_LOG_MODULE_DECLARE(mcuboot);
 #ifdef CONFIG_NCS_MCUBOOT_LCS_AWARE
 #include <nrf_lcs/nrf_lcs.h>
 #endif
-#define RSA_SIGNATURE_LENGTH        (256)
-#define RSA_PUBLIC_KEY_BIT_SIZE     (2048)
+#define RSA_SIGNATURE_LENGTH        (MCUBOOT_SIGN_RSA_LEN / 8)
+#define RSA_PUBLIC_KEY_BIT_SIZE     (MCUBOOT_SIGN_RSA_LEN)
 
 extern const unsigned int rsa_pub_key_len;
 
@@ -44,7 +44,7 @@ int rsa_verify(const uint8_t *message, size_t message_len,
     psa_status_t status = PSA_ERROR_BAD_STATE;
     psa_key_attributes_t key_attr = PSA_KEY_ATTRIBUTES_INIT;
     int ret = 0;        /* Fail by default */
-    psa_key_id_t key_id;
+    psa_key_id_t key_id = PSA_KEY_ID_NULL;
 
     BOOT_LOG_DBG("rsa_verify: PSA implementation, plain key");
 
@@ -69,7 +69,7 @@ int rsa_verify(const uint8_t *message, size_t message_len,
                             &key_id);
     if (status != PSA_SUCCESS) {
         BOOT_LOG_ERR("RSA import key failed %d", status);
-        ret = 0;
+        return 0;
     }
 
     BOOT_LOG_DBG("Key imported. key_id: %d", (int)key_id);
